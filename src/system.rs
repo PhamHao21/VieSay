@@ -1,4 +1,5 @@
 //! Việc cần tới Windows: mở thư mục, Thùng rác, hộp thoại, chỉ chạy một bản.
+use crate::config as C;
 use crate::error::user;
 use anyhow::{bail, Context, Result};
 use std::os::windows::ffi::OsStrExt;
@@ -6,6 +7,7 @@ use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS, HWND};
+use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::Shell::{
     SHFileOperationW, ShellExecuteW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW,
@@ -81,6 +83,34 @@ pub fn is_first_instance(app_id: &str, class: &str) -> bool {
         }
     }
     false
+}
+
+/// Thư mục đã cài, theo khoá gỡ cài đặt trong registry.
+fn installed_dir(hive: HKEY) -> Option<String> {
+    let (key, name) = (wide(C::UNINSTALL_KEY), wide("InstallLocation"));
+    let mut buf = [0u16; 1024];
+    let mut bytes = std::mem::size_of_val(&buf) as u32;
+    // SAFETY: chuỗi kết thúc bằng 0; `bytes` đúng bằng dung lượng của `buf`.
+    let r = unsafe { RegGetValueW(hive, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, null_mut(), buf.as_mut_ptr().cast(), &mut bytes) };
+    (r == 0).then(|| String::from_utf16_lossy(&buf[..(bytes as usize / 2).saturating_sub(1)]))
+}
+
+/// Chạy bộ cài bản mới và chờ. Bộ cài tự xin quyền, đóng ứng dụng này, cài rồi mở lại;
+/// hàm chỉ trở về khi việc cài không diễn ra, ví dụ người dùng từ chối cấp quyền.
+pub fn run_installer(setup: &Path) -> Result<()> {
+    let here = C::app_dir().to_string_lossy().to_lowercase();
+    let same = |hive| installed_dir(hive).is_some_and(|d| d.trim_end_matches('\\').to_lowercase() == here.trim_end_matches('\\'));
+    // Cài đúng kiểu cũ (cho mọi người dùng hay chỉ mình tôi), tránh thành hai bản song song.
+    let mode = if same(HKEY_LOCAL_MACHINE) { Some("/ALLUSERS") } else if same(HKEY_CURRENT_USER) { Some("/CURRENTUSER") } else { None };
+    let mut cmd = std::process::Command::new(setup);
+    if let Some(mode) = mode {
+        cmd.args(["/SILENT", "/SP-", "/NORESTART", "/RELAUNCH=1", mode]);
+    }
+    let status = cmd.status().context("Không mở được bộ cài")?;
+    if !status.success() {
+        return Err(user("Việc cài chưa hoàn tất, bản đang dùng vẫn được giữ nguyên."));
+    }
+    Ok(())
 }
 
 pub fn message(text: &str, title: &str) {

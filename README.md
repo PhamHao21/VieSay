@@ -14,6 +14,7 @@
 - **Từ điển đọc:** chọn cách đọc cho chữ viết tắt và tên riêng.
 - **Xuất MP3, M4A, WAV:** cân bằng âm lượng, thêm nhạc nền tự nhỏ lại khi có tiếng đọc, kèm phụ đề srt.
 - **Lịch sử:** nghe lại, mở lại văn bản cũ để sửa.
+- **Cập nhật trong ứng dụng:** báo khi có bản mới, xem có gì thay đổi rồi bấm cài.
 - Tiếng cười, thở dài, hắng giọng (thử nghiệm); đọc công thức toán; giao diện sáng và tối.
 
 | Thư viện giọng | Phụ đề, giao diện sáng |
@@ -56,6 +57,14 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 Kết quả nằm ở `Output\VieSay.exe`. Lần đầu script tự lấy các thành phần đi kèm vào thư mục `runtime\`: ffmpeg, ONNX Runtime, từ điển phát âm và thư viện Visual C++.
 
+## Phát hành bản mới
+
+1. Sửa `version` trong `Cargo.toml`, chạy `cargo update --workspace` để cập nhật `Cargo.lock`, rồi chạy `build.ps1`.
+2. Tạo release trên GitHub với tag là số phiên bản, ví dụ `3.2.0`. Phần mô tả chính là nội dung "Có gì mới" hiện trong ứng dụng.
+3. Đính kèm `Output\VieSay.exe` và giữ nguyên tên file.
+
+Ứng dụng chỉ báo khi tag lớn hơn bản đang dùng, bỏ qua bản nháp và pre-release.
+
 ## Lệnh cho lập trình
 
 Các lệnh này cần thư mục `runtime\` do `build.ps1` tạo.
@@ -76,6 +85,7 @@ Các lệnh này cần thư mục `runtime\` do `build.ps1` tạo.
 - `src/config.rs`: mọi ngưỡng và tham số
 - `src/tts/`: lõi giọng nói gồm chia câu, âm vị, chạy mô hình, xử lý tín hiệu
 - `src/hub.rs`: tìm và tải mô hình, kiểm tra SHA-256
+- `src/update.rs`: tìm bản mới trên GitHub Releases, tải và chạy bộ cài
 - `src/engine.rs`: đọc từng đoạn, thêm giọng
 - `src/jobs.rs`: hàng đợi và xuất file
 - `src/server.rs`, `src/studio.rs`: máy chủ nội bộ, chỉ nghe ở 127.0.0.1 và có mã riêng cho mỗi lần mở

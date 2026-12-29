@@ -12,10 +12,10 @@ use std::time::Duration;
 
 #[derive(Deserialize)]
 pub struct RemoteFile {
-    path: String,
-    size: u64,
+    pub path: String,
+    pub size: u64,
     /// Rỗng nếu kho không công bố mã kiểm tra (file cấu hình nhỏ): khi đó chỉ kiểm dung lượng.
-    sha256: String,
+    pub sha256: String,
 }
 
 #[derive(Deserialize)]
@@ -109,11 +109,29 @@ fn agent() -> &'static ureq::Agent {
     })
 }
 
-fn download(url: &str, target: &Path, f: &RemoteFile, got: &AtomicU64) -> Result<()> {
-    std::fs::create_dir_all(target.parent().context("đường dẫn lạ")?)?;
+/// Tải một trang chữ ngắn, quá `max` byte thì báo lỗi.
+pub fn get_text(url: &str, max: u64) -> Result<String> {
+    Ok(agent().get(url).call()?.into_body().with_config().limit(max).read_to_string()?)
+}
+
+fn part_of(target: &Path) -> PathBuf {
     let mut name = target.file_name().unwrap_or_default().to_os_string();
     name.push(".part");
-    let part = target.with_file_name(name);
+    target.with_file_name(name)
+}
+
+/// Số byte đã tải dở từ trước.
+pub fn partial(target: &Path) -> u64 {
+    size_of(&part_of(target)).unwrap_or(0)
+}
+
+pub fn matches(path: &Path, f: &RemoteFile) -> bool {
+    size_of(path) == Some(f.size) && sha256(path).is_ok_and(|s| s == f.sha256)
+}
+
+pub fn download(url: &str, target: &Path, f: &RemoteFile, got: &AtomicU64) -> Result<()> {
+    std::fs::create_dir_all(target.parent().context("đường dẫn lạ")?)?;
+    let part = part_of(target);
     let mut failures = 0;
     while size_of(&part) != Some(f.size) {
         let before = size_of(&part).unwrap_or(0);
@@ -130,7 +148,7 @@ fn download(url: &str, target: &Path, f: &RemoteFile, got: &AtomicU64) -> Result
         failures += 1;
         if failures >= C::DOWNLOAD_RETRIES {
             return Err(result.err().unwrap_or_else(|| anyhow::anyhow!("máy chủ không gửi dữ liệu")))
-                .context("Không kết nối được máy chủ mô hình, hãy kiểm tra mạng rồi thử lại");
+                .context("Không kết nối được máy chủ tải về, hãy kiểm tra mạng rồi thử lại");
         }
         std::thread::sleep(Duration::from_secs(1 << failures));
     }

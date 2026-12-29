@@ -54,6 +54,19 @@ pub const HUB_URL: &str = "https://huggingface.co";
 pub const DOWNLOAD_RETRIES: usize = 4;
 pub const DOWNLOAD_TIMEOUT_S: u64 = 60;
 
+// --- cập nhật ---
+pub const UPDATE_API: &str = "https://api.github.com/repos/PhamHao21/VieSay/releases?per_page=30";
+pub const UPDATE_DOWNLOADS: &str = "https://github.com/PhamHao21/VieSay/releases/download/";
+pub const UPDATE_PAGE: &str = "https://github.com/PhamHao21/VieSay/releases";
+/// Tên bộ cài đính kèm mỗi bản phát hành.
+pub const UPDATE_ASSET: &str = "VieSay.exe";
+pub const UPDATE_MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// Hiện nội dung tối đa bao nhiêu bản, mỗi bản bao nhiêu ký tự.
+pub const UPDATE_NOTES_MAX: usize = 10;
+pub const UPDATE_NOTE_CHARS: usize = 4000;
+/// Khoá gỡ cài đặt do Inno Setup ghi, trùng AppId trong installer.iss.
+pub const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{8C2E7F0A-3B1D-4C55-9A61-6E2B0D4F7A13}_is1";
+
 // --- âm thanh ---
 /// Khoảng lặng dài hơn mức này bị rút ngắn.
 pub const MAX_SILENCE_S: f64 = 1.2;
@@ -118,6 +131,7 @@ pub fn default_settings() -> Value {
         "srt_fit": true,
         "music": "",                  // tên file nhạc nền đang chọn
         "music_volume": 0.15,
+        "auto_update": true,          // tự xem có bản mới mỗi lần mở
         "favorites": [],
         "dictionary": [],             // [{"from": "BTC", "to": "ban tổ chức"}]
         "speakers": {},               // tên nhân vật -> giọng

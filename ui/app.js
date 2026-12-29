@@ -2,7 +2,7 @@
 /* ---------- tiện ích ---------- */
 const token = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
-const S = { view: "text", voices: [], settings: {}, history: [], drafts: {}, music: [], jobs: [], engine: {}, limits: {},
+const S = { view: "text", voices: [], settings: {}, history: [], drafts: {}, music: [], jobs: [], engine: {}, update: {}, limits: {},
   now: null, filter: { q: "", gender: "", region: "", style: "" }, historyQ: "", historyMax: 60, parsed: {} };
 
 function h(tag, props, ...kids) {
@@ -472,6 +472,59 @@ function dictView() {
       h("p", { class: "hint", style: "max-width:760px;margin-top:16px" }, "Phân biệt chữ hoa, chữ thường và chỉ khớp nguyên chữ: “BTC” không ảnh hưởng tới “TT-BTC”."))];
 }
 
+/* ---------- cập nhật ---------- */
+/* Nội dung bản mới viết bằng Markdown trên GitHub: chỉ dựng tiêu đề, gạch đầu dòng, chữ đậm; còn lại là chữ thường. */
+function richText(text) {
+  const inline = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((p) =>
+    p.startsWith("**") && p.length > 4 ? h("b", {}, p.slice(2, -2)) : p.startsWith("`") && p.length > 2 ? h("code", {}, p.slice(1, -1)) : p);
+  const out = [];
+  for (const raw of text.replace(/<!--[^]*?-->/g, "").split(/\r?\n/)) {
+    const line = raw.trim(), head = line.match(/^#{1,6}\s+(.*)/), item = line.match(/^[-*+]\s+(.*)/);
+    if (!line) continue;
+    if (item) { if (out.at(-1)?.tagName !== "UL") out.push(h("ul")); out.at(-1).append(h("li", {}, inline(item[1]))); }
+    else out.push(head ? h("h4", {}, inline(head[1])) : h("p", {}, inline(line)));
+  }
+  return out;
+}
+const newVersion = () => ["available", "downloading", "installing"].includes(S.update.status);
+function drawUpdate() {
+  const el = $("update"), u = S.update;
+  if (!el) return;
+  const kept = el.querySelector(".notes")?.scrollTop || 0, busy = u.status === "downloading" || u.status === "installing";
+  const mb = (x) => count(Math.round(x)) + " MB";
+  const [title, note] = {
+    checking: ["Đang kiểm tra…", `Bản đang dùng: ${S.version}`],
+    latest: ["Bạn đang dùng bản mới nhất", `Phiên bản ${S.version}`],
+    available: [`Đã có bản ${u.version}`, `Bản đang dùng: ${S.version}` + (u.direct ? `. Tải khoảng ${mb(u.size_mb)}, giọng và lịch sử được giữ nguyên.` : "")],
+    downloading: [`Đang tải bản ${u.version}`, `${mb(u.size_mb * u.progress)} / ${mb(u.size_mb)}`],
+    installing: ["Đang mở bộ cài", "Windows có thể hỏi quyền cài đặt. Ứng dụng sẽ tự đóng rồi mở lại."],
+  }[u.status] || [`Phiên bản ${S.version}`, "Chưa kiểm tra bản mới"];
+  const run = (path) => guard(async () => { S.update = (await post(path)).update; onUpdate(); poll(); });
+  el.replaceChildren(
+    h("div", { class: "line" }, h("div", { role: "status" }, h("b", {}, title), h("span", { class: "hint" }, note)),
+      newVersion() ? (u.direct ? btn("Cập nhật ngay", run("update/install"), "primary", null, { disabled: busy }) : btn("Mở trang tải", guard(() => post("update/page")), "primary"))
+        : btn("Kiểm tra bản mới", run("update/check"), "", "reuse", { disabled: u.status === "checking" })),
+    ...[u.status === "downloading" && h("progress", { max: "1", value: String(u.progress), "aria-label": "Tiến độ tải" }),
+      u.error && h("p", { class: "update-error", role: "alert" }, u.error),
+      newVersion() && u.notes?.length && h("div", { class: "notes", tabIndex: 0, "aria-label": "Có gì mới" }, u.notes.map((n) => [
+        h("h3", {}, `Có gì mới trong ${n.version}`, n.date && h("span", { class: "hint" }, n.date.split("-").reverse().join("/"))),
+        n.text.trim() ? richText(n.text) : h("p", { class: "hint" }, "Bản này không có ghi chú.")]))].filter(Boolean));
+  const box = el.querySelector(".notes");
+  if (box) box.scrollTop = kept;
+}
+let told = "", drawnUpdate = "";
+function onUpdate() {
+  const now = JSON.stringify(S.update);
+  if (now === drawnUpdate) return;
+  drawnUpdate = now;
+  $("nav").querySelector("[data-view=settings]")?.classList.toggle("dot", newVersion());
+  drawUpdate();
+  if (S.update.status === "available" && told !== S.update.version) {
+    told = S.update.version;
+    if (S.view !== "settings") toast(`Đã có VieSay ${told}.`, { action: "Xem", run: () => go("settings") });
+  }
+}
+
 /* ---------- cài đặt ---------- */
 function settingsView() {
   const s = S.settings;
@@ -484,6 +537,8 @@ function settingsView() {
     S.settings = (await post("settings", { precision: v })).settings; await poll(); render();
   }) }, h("b", {}, title), h("span", { class: "hint" }, note));
   return [h("div", { class: "head" }, h("h1", {}, "Cài đặt")), h("div", { class: "scroll" }, h("div", { class: "set" },
+    h("section", {}, h("h2", {}, "Cập nhật"), h("div", { id: "update" }),
+      sw("auto_update", "Tự kiểm tra khi mở ứng dụng", "Chỉ hỏi GitHub xem có bản mới, không gửi văn bản hay giọng của bạn")),
     h("section", {}, h("h2", {}, "Giao diện"), line("Màu nền", null, segment("theme", [["system", "Theo máy"], ["light", "Sáng"], ["dark", "Tối"]], applyTheme))),
     h("section", {}, h("h2", {}, "File xuất ra"),
       line("Thư mục lưu", s.out_dir, btn("Đổi thư mục", guard(async () => { S.settings = (await post("pick-folder")).settings; render(); }), "", "folder")),
@@ -591,13 +646,13 @@ function poll() {
     clearTimeout(timer);
     try {
       const r = await api("state"), was = JSON.stringify(S.engine);
-      S.jobs = r.jobs; S.engine = r.engine;
+      S.jobs = r.jobs; S.engine = r.engine; S.update = r.update; onUpdate();
       if (was !== JSON.stringify(S.engine)) drawEngine();
       drawJob();
       for (const j of S.jobs) if (!["queued", "running"].includes(j.status) && !seen.has(j.id)) { seen.add(j.id); await onFinished(j); }
     } catch (e) { if (S.engine.status !== "lost") { S.engine = { status: "lost" }; drawEngine(); } }
     polling = null;
-    timer = setTimeout(poll, S.jobs.some((j) => j.status === "running") ? 250 : 1200);
+    timer = setTimeout(poll, S.jobs.some((j) => j.status === "running") || ["checking", "downloading"].includes(S.update.status) ? 250 : 1200);
   })();
 }
 function drawEngine() {
@@ -615,7 +670,7 @@ const NAV = [["Tạo mới"], ["text", "text", "Đọc văn bản"], ["dialogue"
   ["Thư viện"], ["voices", "voice", "Giọng đọc"], ["dict", "book", "Từ điển đọc"], ["history", "clock", "Lịch sử"], ["Ứng dụng"], ["settings", "gear", "Cài đặt"]];
 function go(view) { S.view = view; render(); $("main").focus({ preventScroll: true }); }
 function render() {
-  $("nav").replaceChildren(...NAV.map(([id, ic, label]) => ic ? h("button", { class: "nav-item", title: label, "aria-label": label, "aria-current": S.view === id ? "page" : null, onclick: () => go(id) }, icon(ic), h("span", {}, label)) : h("div", { class: "nav-label" }, id)));
+  $("nav").replaceChildren(...NAV.map(([id, ic, label]) => ic ? h("button", { class: "nav-item" + (id === "settings" && newVersion() ? " dot" : ""), "data-view": id, title: label, "aria-label": label, "aria-current": S.view === id ? "page" : null, onclick: () => go(id) }, icon(ic), h("span", {}, label)) : h("div", { class: "nav-label" }, id)));
   const editing = !!MODES[S.view];
   $("app").classList.toggle("wide", !editing);
   const pages = { dict: dictView, history: historyView, settings: settingsView, voices: () => {
@@ -624,6 +679,7 @@ function render() {
   } };
   $("main").replaceChildren(...(editing ? composer(S.view) : pages[S.view]()));
   if (editing) drawSide(); else $("side").replaceChildren();
+  drawUpdate();
 }
 const dark = matchMedia("(prefers-color-scheme: dark)");
 function applyTheme() {
@@ -651,7 +707,7 @@ addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); 
 (async () => {
   try {
     const b = await api("boot");
-    Object.assign(S, { voices: b.voices, settings: b.settings, history: b.history, drafts: b.drafts, music: b.music, jobs: b.jobs, engine: b.engine, limits: b.limits, app: b.app, version: b.version });
+    Object.assign(S, { voices: b.voices, settings: b.settings, history: b.history, drafts: b.drafts, music: b.music, jobs: b.jobs, engine: b.engine, update: b.update, limits: b.limits, app: b.app, version: b.version });
     b.jobs.forEach((j) => { if (!["queued", "running"].includes(j.status)) seen.add(j.id); });
     applyTheme(); render(); drawEngine(); drawJob(); drawPlayer(); poll();
   } catch (e) { $("main").replaceChildren(h("div", { class: "empty" }, h("b", {}, "Không mở được giao diện"), e.message)); }

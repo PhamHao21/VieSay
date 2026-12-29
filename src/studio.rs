@@ -5,6 +5,7 @@ use crate::engine::{builtin_voices, clone_from_file, Request, Speech, Status};
 use crate::error::{lock, user};
 use crate::jobs::{JobQueue, Log};
 use crate::store::{clean, number, Object, Store};
+use crate::update::Updater;
 use crate::{system, textio};
 use anyhow::{Context, Result};
 use serde_json::{json, Map, Value};
@@ -35,7 +36,8 @@ pub fn route(name: &str) -> Option<Kind> {
         "boot" | "state" | "history" | "history/text" => Kind::Get,
         "import" => Kind::File(C::IMPORT_MAX_BYTES),
         "voices/clone" | "music/add" => Kind::File(C::MEDIA_MAX_BYTES),
-        "draft" | "parse" | "jobs" | "jobs/cancel" | "settings" | "pick-folder" | "retry-model" | "sound-settings"
+        "draft" | "parse" | "jobs" | "jobs/cancel" | "settings" | "pick-folder" | "retry-model" | "sound-settings" | "update/check" | "update/install"
+        | "update/page"
         | "open-folder" | "open-data" | "history/reveal" | "history/delete" | "voices/delete" | "music/delete" => Kind::Json,
         _ => return None,
     })
@@ -46,6 +48,7 @@ pub struct Studio {
     pub engine: Arc<dyn Speech>,
     pub queue: JobQueue,
     pub pick_folder: Mutex<Option<FolderPicker>>,
+    pub update: Arc<Updater>,
     log: Log,
 }
 
@@ -73,7 +76,9 @@ impl Studio {
     pub fn new(store: Store, engine: Arc<dyn Speech>) -> Self {
         let (log, store) = (logger(&store.root), Arc::new(store));
         let queue = JobQueue::new(engine.clone(), store.clone(), log.clone());
-        Self { store, engine, queue, pick_folder: Mutex::default(), log }
+        let update = Arc::new(Updater::new(C::UPDATE_API, C::UPDATE_DOWNLOADS, C::VERSION, store.root.join("updates"),
+                                           Box::new(system::run_installer), log.clone()));
+        Self { store, engine, queue, pick_folder: Mutex::default(), update, log }
     }
 
     pub fn log(&self, msg: &str) {
@@ -112,7 +117,7 @@ impl Studio {
     }
 
     fn state(&self) -> Value {
-        json!({"engine": self.engine.state().view(), "jobs": self.queue.view()})
+        json!({"engine": self.engine.state().view(), "jobs": self.queue.view(), "update": self.update.view()})
     }
 
     fn item(&self, id: &str) -> Result<Object> {
@@ -196,6 +201,19 @@ impl Studio {
                 if self.engine.state().status == Status::Error {
                     self.reload_model();
                 }
+                json!({})
+            }
+            "update/check" => {
+                self.update.check(true);
+                json!({"update": self.update.view()})
+            }
+            "update/install" => {
+                self.idle("cập nhật")?;
+                self.update.install()?;
+                json!({"update": self.update.view()})
+            }
+            "update/page" => {
+                system::open(C::UPDATE_PAGE)?;
                 json!({})
             }
             "sound-settings" => {

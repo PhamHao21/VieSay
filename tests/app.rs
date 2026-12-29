@@ -11,6 +11,7 @@ use viesay::engine::{builtin_voices, Request, Speech, State, Status};
 use viesay::error::{lock, Cancelled};
 use viesay::store::{migrate, Object, Store};
 use viesay::studio::Studio;
+use viesay::update::{parse_version, Updater};
 use viesay::{server, textio};
 
 const SR: usize = C::SAMPLE_RATE;
@@ -433,4 +434,138 @@ fn parallel_drafts() {
     });
     let again = Store::open(PathBuf::from(&a.studio.store.root)).unwrap();
     assert_eq!(again.drafts().keys().filter(|k| k.starts_with('m')).count(), 12);
+}
+
+// ---------- cập nhật ----------
+/// Máy chủ giả thay GitHub: danh sách bản phát hành ở /api, bộ cài ở /dl/.
+fn release_server(make: impl Fn(&str) -> Value, setup: Vec<u8>) -> String {
+    let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.server_addr().to_ip().unwrap());
+    let list = make(&base).to_string();
+    std::thread::spawn(move || {
+        for r in server.incoming_requests() {
+            let body = if r.url() == "/api" { list.clone().into_bytes() } else { setup.clone() };
+            let _ = r.respond(tiny_http::Response::from_data(body));
+        }
+    });
+    base
+}
+
+fn updater(base: &str, dir: &Path, launched: Arc<Mutex<Vec<PathBuf>>>, refuse: bool) -> Arc<Updater> {
+    let launch = move |p: &Path| {
+        launched.lock().unwrap().push(p.to_path_buf());
+        if refuse { Err(viesay::error::user("Đã từ chối")) } else { Ok(()) }
+    };
+    Arc::new(Updater::new(&format!("{base}/api"), &format!("{base}/dl/"), "3.1.0", dir.join("updates"), Box::new(launch), Arc::new(|_: &str| {})))
+}
+
+fn settle(u: &Updater) -> Value {
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let v = u.view();
+        if !["checking", "downloading", "installing"].contains(&v["status"].as_str().unwrap()) {
+            return v;
+        }
+        assert!(Instant::now() < end, "cập nhật bị treo: {v}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn release(base: &str, tag: &str, setup: &[u8]) -> Value {
+    use sha2::Digest;
+    let sha: String = sha2::Sha256::digest(setup).iter().map(|b| format!("{b:02x}")).collect();
+    json!({"tag_name": tag, "body": format!("Ghi chú {tag}"), "published_at": "2027-01-02T03:04:05Z", "assets": [
+        {"name": "VieSay.exe", "size": setup.len(), "digest": format!("sha256:{sha}"), "browser_download_url": format!("{base}/dl/VieSay.exe")}]})
+}
+
+#[test]
+fn versions() {
+    assert_eq!(parse_version("3.0.0"), Some([3, 0, 0]));
+    assert_eq!(parse_version("v4.0"), Some([4, 0, 0]));
+    assert!(parse_version("3.10") > parse_version("3.9.9"));
+    for bad in ["", "moi", "3.1-beta", "1.2.3.4"] {
+        assert_eq!(parse_version(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn update_shows_notes_then_downloads_and_runs() {
+    let (dir, setup) = (tempfile::tempdir().unwrap(), vec![7u8; 700_000]);
+    let base = release_server(|b| {
+        let mut beta = release(b, "9.0.0", &setup);
+        beta["prerelease"] = true.into();
+        json!([release(b, "3.0.0", &setup), release(b, "3.2.0", &setup), beta, release(b, "v4.0", &setup), release(b, "3.1.0", &setup)])
+    }, setup.clone());
+    let ran = Arc::new(Mutex::new(Vec::new()));
+    let u = updater(&base, dir.path(), ran.clone(), false);
+    assert!(u.install().is_err(), "chưa kiểm tra thì chưa có gì để cài");
+    u.check(true);
+    let v = settle(&u);
+    assert_eq!((&v["status"], &v["version"], &v["direct"]), (&json!("available"), &json!("4.0.0"), &json!(true)));
+    let notes: Vec<_> = v["notes"].as_array().unwrap().iter().map(|n| (n["version"].as_str().unwrap(), n["text"].as_str().unwrap())).collect();
+    assert_eq!(notes, [("4.0.0", "Ghi chú v4.0"), ("3.2.0", "Ghi chú 3.2.0")]);
+    assert_eq!(v["notes"][0]["date"], "2027-01-02");
+    u.install().unwrap();
+    settle(&u);
+    let ran = ran.lock().unwrap().clone();
+    assert_eq!(ran.len(), 1);
+    assert!(std::fs::read(&ran[0]).unwrap() == setup);
+    u.clean();
+    assert!(!dir.path().join("updates").exists());
+}
+
+#[test]
+fn update_failures() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = Arc::new(Mutex::new(Vec::new()));
+    // Đang ở bản mới nhất
+    let base = release_server(|b| json!([release(b, "3.1.0", b"x")]), vec![]);
+    let u = updater(&base, dir.path(), none.clone(), false);
+    u.check(true);
+    assert_eq!(settle(&u)["status"], "latest");
+    // Bộ cài bị sửa sau khi phát hành: không được chạy
+    let base = release_server(|b| json!([release(b, "4.0.0", b"dung")]), b"sai!".to_vec());
+    let u = updater(&base, dir.path(), none.clone(), false);
+    u.check(true);
+    settle(&u);
+    u.install().unwrap();
+    let v = settle(&u);
+    assert!(v["status"] == "available" && !v["error"].as_str().unwrap().is_empty(), "{v}");
+    // Bộ cài ở địa chỉ khác, hoặc thiếu mã kiểm tra: chỉ mời mở trang tải
+    for (key, bad) in [("browser_download_url", json!("http://127.0.0.1:1/VieSay.exe")), ("digest", Value::Null)] {
+        let base = release_server(|b| { let mut r = release(b, "4.0.0", b"x"); r["assets"][0][key] = bad.clone(); json!([r]) }, vec![]);
+        let u = updater(&base, dir.path(), none.clone(), false);
+        u.check(true);
+        assert_eq!(settle(&u)["direct"], false);
+        assert!(u.install().is_err());
+    }
+    assert!(none.lock().unwrap().is_empty());
+    // Không có mạng: tự kiểm tra thì im lặng, tự bấm thì báo
+    let u = updater("http://127.0.0.1:1", dir.path(), none.clone(), false);
+    u.check(false);
+    assert_eq!(settle(&u)["error"], "");
+    u.check(true);
+    assert_ne!(settle(&u)["error"], "");
+    // Từ chối cấp quyền: báo lỗi và vẫn bấm cài lại được
+    let base = release_server(|b| json!([release(b, "4.0.0", b"dung")]), b"dung".to_vec());
+    let u = updater(&base, dir.path(), none.clone(), true);
+    u.check(true);
+    settle(&u);
+    for n in 1..=2 {
+        u.install().unwrap();
+        let v = settle(&u);
+        assert_eq!((&v["status"], &v["error"]), (&json!("available"), &json!("Đã từ chối")));
+        assert_eq!(none.lock().unwrap().len(), n);
+    }
+}
+
+#[test]
+#[ignore = "cần mạng"]
+fn update_from_github() {
+    let dir = tempfile::tempdir().unwrap();
+    let u = Arc::new(Updater::new(C::UPDATE_API, C::UPDATE_DOWNLOADS, "2.0.0", dir.path().join("updates"), Box::new(|_| Ok(())), Arc::new(|m: &str| println!("{m}"))));
+    u.check(true);
+    let v = settle(&u);
+    assert!(v["status"] == "available" && v["direct"] == true, "{v}");
+    println!("{v}");
 }

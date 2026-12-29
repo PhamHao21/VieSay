@@ -57,3 +57,31 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Mở {#AppName} ngay"; Flags: nowait postinstall skipifsilent
+; Cập nhật từ trong ứng dụng: cài xong thì mở lại
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+{ Đóng ứng dụng đang mở rồi chờ nó thoát hẳn. Tên lớp cửa sổ và mutex trùng với src/config.rs. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Window: HWND;
+  Waited: Integer;
+begin
+  Result := '';
+  Window := FindWindowByClassName('VieSayMainWindow');
+  if Window = 0 then Exit;
+  PostMessage(Window, 16, 0, 0);  { WM_CLOSE }
+  Waited := 0;
+  while CheckForMutexes('VieSay_running') and (Waited < 30000) do
+  begin
+    Sleep(200);
+    Waited := Waited + 200;
+  end;
+  if CheckForMutexes('VieSay_running') then
+    Result := 'VieSay đang mở. Hãy đóng ứng dụng rồi chạy lại bộ cài.';
+end;

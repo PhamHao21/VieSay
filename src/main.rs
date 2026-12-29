@@ -43,6 +43,10 @@ fn open_studio() -> Result<Arc<Studio>> {
         _ => {}
     }
     studio.reload_model();
+    studio.update.clean();
+    if studio.store.setting("auto_update") == true {
+        studio.update.check(false);
+    }
     Ok(studio)
 }
 

@@ -11,3 +11,4 @@ pub mod studio;
 pub mod system;
 pub mod textio;
 pub mod tts;
+pub mod update;
