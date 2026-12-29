@@ -1,4 +1,4 @@
-﻿# Tạo bộ cài VieSay_Setup.exe. Chạy: powershell -ExecutionPolicy Bypass -File build.ps1
+﻿# Tạo bộ cài VieSay.exe. Chạy: powershell -ExecutionPolicy Bypass -File build.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $OnnxVersion = '1.32.0'
@@ -85,6 +85,6 @@ Invoke-Step 'Tạo bộ cài' {
     $version = ($Meta.packages | Where-Object name -eq 'viesay').version
     & $iscc /Qp "/DAppVersion=$version" installer.iss
 }
-Get-Item Output\VieSay_Setup.exe | ForEach-Object {
+Get-Item Output\VieSay.exe | ForEach-Object {
     Write-Host "XONG: $($_.FullName) ($([math]::Round($_.Length / 1MB)) MB)" -ForegroundColor Green
 }

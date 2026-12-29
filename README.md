@@ -22,7 +22,7 @@
 
 ## Cài đặt
 
-Tải `VieSay_Setup.exe` ở mục Releases rồi chạy. Cần Windows 10 hoặc 11 bản 64-bit.
+Tải `VieSay.exe` ở mục Releases rồi chạy. Cần Windows 10 hoặc 11 bản 64-bit.
 
 - Lần mở đầu tiên cần mạng để tải mô hình giọng nói (khoảng 520 MB). Lần đầu thêm giọng riêng tải thêm khoảng 116 MB. Sau đó dùng được khi không có mạng.
 - File âm thanh lưu ở `Documents\VieSay`, đổi được trong Cài đặt.
@@ -54,7 +54,7 @@ Ngoài ra cần Visual Studio Build Tools 2022 có phần "Desktop development w
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-Kết quả nằm ở `Output\VieSay_Setup.exe`. Lần đầu script tự lấy các thành phần đi kèm vào thư mục `runtime\`: ffmpeg, ONNX Runtime, từ điển phát âm và thư viện Visual C++.
+Kết quả nằm ở `Output\VieSay.exe`. Lần đầu script tự lấy các thành phần đi kèm vào thư mục `runtime\`: ffmpeg, ONNX Runtime, từ điển phát âm và thư viện Visual C++.
 
 ## Lệnh cho lập trình
 
