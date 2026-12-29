@@ -1,6 +1,6 @@
 # VieSay
 
-Ứng dụng Windows biến văn bản tiếng Việt thành giọng nói. Chạy hoàn toàn trên máy bạn bằng CPU, không cần card đồ hoạ. Viết bằng Rust, giọng nói do mô hình [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) tạo ra.
+Ứng dụng Windows biến văn bản tiếng Việt thành giọng nói. Chạy hoàn toàn trên máy bạn bằng CPU, không cần card đồ hoạ. Viết bằng Rust.
 
 ![Đọc văn bản](docs/doc-van-ban.jpg)
 
@@ -27,7 +27,7 @@ Tải `VieSay_Setup.exe` ở mục Releases rồi chạy. Cần Windows 10 hoặ
 - Lần mở đầu tiên cần mạng để tải mô hình giọng nói (khoảng 520 MB). Lần đầu thêm giọng riêng tải thêm khoảng 116 MB. Sau đó dùng được khi không có mạng.
 - File âm thanh lưu ở `Documents\VieSay`, đổi được trong Cài đặt.
 - Lịch sử, giọng của bạn và nhật ký lỗi nằm ở `%LOCALAPPDATA%\VieSay`.
-- Đang dùng VieNeu Studio thì cứ cài đè: giọng, lịch sử và cài đặt được chép sang trong lần mở đầu.
+- Đang dùng bản cũ thì cứ cài đè: giọng, lịch sử và cài đặt được chép sang trong lần mở đầu.
 - Máy thiếu Microsoft Edge WebView2 thì ứng dụng sẽ mở trang tải của Microsoft.
 
 Chỉ thêm giọng của chính bạn hoặc của người đã đồng ý.
@@ -82,4 +82,6 @@ Các lệnh này cần thư mục `runtime\` do `build.ps1` tạo.
 - `src/textio.rs`, `src/audio.rs`, `src/store.rs`, `src/system.rs`: văn bản, âm thanh, lưu trữ, phần riêng của Windows
 - `ui/`: giao diện HTML, CSS, JavaScript thuần
 
-Giấy phép của các thành phần đi kèm: [THIRD_PARTY.md](THIRD_PARTY.md).
+## Nguồn và giấy phép
+
+VieSay dùng mô hình giọng nói mã nguồn mở [VieNeu-TTS](https://github.com/pnnbao97/VieNeu-TTS) của Phạm Nguyễn Ngọc Bảo (Apache 2.0). Các thành phần đi kèm khác: [THIRD_PARTY.md](THIRD_PARTY.md).

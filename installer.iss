@@ -6,7 +6,7 @@
 #define AppExe "VieSay.exe"
 
 [Setup]
-; Giữ nguyên mã này để bản mới cài đè được lên VieNeu Studio
+; Giữ nguyên mã này để bản mới cài đè được lên bản cũ (trước khi đổi tên)
 AppId={{8C2E7F0A-3B1D-4C55-9A61-6E2B0D4F7A13}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -28,7 +28,6 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequiredOverridesAllowed=dialog
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
-LicenseFile=LICENSE_VieNeu.txt
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -36,7 +35,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Tạo biểu tượng ngoài màn hình Desktop"; GroupDescription: "Biểu tượng:"
 
-; Nâng cấp từ VieNeu Studio và VieNeu Đọc Văn Bản: dọn chương trình và lối tắt cũ.
+; Nâng cấp từ bản cũ, khi ứng dụng còn mang tên khác: dọn chương trình và lối tắt cũ.
 ; Dữ liệu người dùng nằm ở %LOCALAPPDATA% nên không bị đụng tới.
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
